@@ -1,4 +1,4 @@
-name: Build and release PM MZX
+name: Build and release PM package
 
 on:
   push:
@@ -11,61 +11,45 @@ permissions:
 
 jobs:
   build:
-    name: Build PM with full-language Mozhi interpreter
+    name: Build PM with full-language Mozhi and create package
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - name: Checkout PM
         uses: actions/checkout@v4
 
-      - name: Checkout Mozhi source
-        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          repository: crossberry-in/mozhi
-          ref: main
-          path: mozhi-src
+          node-version: "22"
 
-      - name: Install interpreter build dependencies
+      - name: Install full-language Mozhi CLI
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libsqlite3-dev libssl-dev
+          npm install --global @crossberryweb/mozhi@3.10.0
+          mz --version
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build full-language Mozhi interpreter
+      - name: Validate PM package
         run: |
           set -euo pipefail
-          make -C mozhi-src/interpreter -j2
-          test -x mozhi-src/interpreter/build/mozhi
-          mozhi-src/interpreter/build/mozhi --version
+          mz pkg check
 
-      - name: Check PM source
+      - name: Create PM package archive
         run: |
           set -euo pipefail
-          mozhi-src/interpreter/build/mozhi lint main.mz
-
-      - name: Build PM as interpreter-mode MZX
-        run: |
-          set -euo pipefail
+          mz pkg zip
+          test -s pm.mz.pkg.zip
           mkdir -p dist
-          mozhi-src/interpreter/build/mozhi build --mode interpreter -o dist/pm.mzx
+          mv pm.mz.pkg.zip dist/pm.mz.pkg.zip
+          sha256sum dist/pm.mz.pkg.zip | tee dist/pm.mz.pkg.zip.sha256
 
-      - name: Verify and smoke-test PM MZX
-        run: |
-          set -euo pipefail
-          test -s dist/pm.mzx
-          mozhi-src/interpreter/build/mozhi run dist/pm.mzx
-          sha256sum dist/pm.mzx | tee dist/pm.mzx.sha256
-
-      - name: Upload MZX artifact
+      - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pm-mzx
+          name: pm-package
           path: |
-            dist/pm.mzx
-            dist/pm.mzx.sha256
+            dist/pm.mz.pkg.zip
+            dist/pm.mz.pkg.zip.sha256
           if-no-files-found: error
 
   release:
@@ -76,10 +60,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download MZX artifact
+      - name: Download package artifact
         uses: actions/download-artifact@v4
         with:
-          name: pm-mzx
+          name: pm-package
           path: dist
 
       - name: Publish release assets
@@ -87,5 +71,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            dist/pm.mzx
-            dist/pm.mzx.sha256
+            dist/pm.mz.pkg.zip
+            dist/pm.mz.pkg.zip.sha256
