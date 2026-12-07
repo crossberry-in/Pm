@@ -18,37 +18,29 @@ jobs:
       - name: Checkout PM
         uses: actions/checkout@v4
 
-      - name: Checkout Mozhi compiler
-        uses: actions/checkout@v4
-        with:
-          repository: crossberry-in/mozhi
-          ref: main
-          path: mozhi-src
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Build Mozhi CLI
-        working-directory: mozhi-src
-        run: cargo build --locked --release -p mozhi -p mozhi-engine
-
-      - name: Show Mozhi version
-        run: ./mozhi-src/target/release/mz --version
+      - name: Install Mozhi from CBJS
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cbjs.vercel.app/mz/install.sh | sh
+          hash -r
+          mz --version
+          MZ_PATH="$(command -v mz)"
+          echo "$(dirname "$MZ_PATH")" >> "$GITHUB_PATH"
 
       - name: Build PM as portable MZX
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          ./mozhi-src/target/release/mz build main.mz \
-            --format mzx \
-            --mode portable \
-            -o dist/pm.mzx
+          mz build main.mz --format mzx --mode portable -o dist/pm.mzx
 
       - name: Inspect and verify MZX
+        shell: bash
         run: |
           set -euo pipefail
-          ./mozhi-src/target/release/mz inspect dist/pm.mzx
-          ./mozhi-src/target/release/mz verify dist/pm.mzx
+          mz inspect dist/pm.mzx
+          mz verify dist/pm.mzx
           sha256sum dist/pm.mzx | tee dist/pm.mzx.sha256
 
       - name: Upload MZX artifact
