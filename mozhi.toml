@@ -1,0 +1,7 @@
+[project]
+name = "pm"
+version = "0.1.0"
+entry = "main.mz"
+
+[build]
+mode = "interpreter"
