@@ -1,0 +1,83 @@
+name: Build and release PM MZX
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build portable PM package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout PM
+        uses: actions/checkout@v4
+
+      - name: Checkout Mozhi compiler
+        uses: actions/checkout@v4
+        with:
+          repository: crossberry-in/mozhi
+          ref: main
+          path: mozhi-src
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Mozhi CLI
+        working-directory: mozhi-src
+        run: cargo build --locked --release -p mozhi -p mozhi-engine
+
+      - name: Show Mozhi version
+        run: ./mozhi-src/target/release/mz --version
+
+      - name: Build PM as portable MZX
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./mozhi-src/target/release/mz build main.mz \
+            --format mzx \
+            --mode portable \
+            -o dist/pm.mzx
+
+      - name: Inspect and verify MZX
+        run: |
+          set -euo pipefail
+          ./mozhi-src/target/release/mz inspect dist/pm.mzx
+          ./mozhi-src/target/release/mz verify dist/pm.mzx
+          sha256sum dist/pm.mzx | tee dist/pm.mzx.sha256
+
+      - name: Upload MZX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-mzx
+          path: |
+            dist/pm.mzx
+            dist/pm.mzx.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download MZX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pm-mzx
+          path: dist
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/pm.mzx
+            dist/pm.mzx.sha256
