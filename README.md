@@ -1,55 +1,43 @@
-# PM — Termux Package Manager
+# PM — C++ Package Manager
 
-A package-manager front end written in Mozhi (Mz). Package downloads, dependency resolution and installation are delegated to Termux's official `pkg` / APT tools.
+PM is a lightweight C++ frontend for Termux's official `pkg` and Debian/Ubuntu APT. It delegates downloads, repository metadata and dependency resolution to the underlying package manager.
 
-## Requirements
+## Debian / Ubuntu installation
 
-- Termux on Android
-- Mozhi full-language CLI 3.10.0 (`mz`) with `args`, `run`, `sleep`, and `fs`
-- Network access to configured Termux repositories
+Download the matching package from [GitHub Releases](https://github.com/crossberry-in/Pm/releases):
 
-The experimental Mozhi 3.12 native scalar compiler is not suitable for PM: it does not yet support the filesystem, shell, collections, or import features used here. Use the full-language 3.10 interpreter for running and packaging PM.
+- AMD64: `pm_0.2.0_amd64.deb`
+- ARM64: `pm_0.2.0_arm64.deb`
 
-## Quick start
+Install it with `sudo apt install ./pm_0.2.0_amd64.deb` (use the ARM64 filename on ARM devices).
 
-```sh
-git clone https://github.com/crossberry-in/Pm.git
-cd Pm
-mz run main.mz setup
-pm install tree
-```
-
-## Create the installable package
-
-Install the full-language Mozhi CLI (Node.js 22+ required):
+## Build from source
 
 ```sh
-npm install -g @crossberryweb/mozhi@3.10.0
-mz --version
-mz pkg check
-mz pkg zip
+g++ -std=c++17 -O2 -Wall -Wextra -s src/pm.cpp -o pm
+./pm --version
 ```
-
-This creates `pm.mz.pkg.zip`. Install it locally with:
-
-```sh
-mz install ./pm.mz.pkg.zip --local
-```
-
-The GitHub Actions workflow runs these validation and packaging commands, then attaches `pm.mz.pkg.zip` and its SHA-256 checksum to tagged GitHub Releases.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `pm setup` | Install launcher and Mz program under `$PREFIX` |
-| `pm install tree` | Install using Termux `pkg`, with live log polling |
-| `pm info tree` | Show APT metadata and installed file paths |
-| `pm search tree` | Search configured Termux repositories |
-| `pm remove tree` | Uninstall a package |
+| `pm install tree` | Install a package |
+| `pm remove tree` | Remove a package |
+| `pm search tree` | Search repositories |
+| `pm info tree` | Show package metadata and installed paths |
 | `pm list` | List installed packages |
-| `pm help` | Show usage |
+| `pm version` | Show version |
 
-Cloud label: **Termux Official Cloud Repository**.
+## Termux build
 
-PM is a front end, not a replacement APT implementation. It does not construct package URLs itself or bypass repository metadata.
+```sh
+pkg install clang
+clang++ -std=c++17 -O2 src/pm.cpp -o pm
+install -Dm755 pm "$PREFIX/bin/pm"
+pm install tree
+```
+
+## Release automation
+
+Pushing a tag such as `v0.2.0` builds AMD64 and ARM64 Debian packages and uploads the `.deb` files plus SHA-256 checksums to the GitHub Release. CI uses a C++ compiler; Mozhi is not required.
