@@ -1,4 +1,4 @@
-name: Build and release PM package
+name: Build and release PM Debian packages
 
 on:
   push:
@@ -10,66 +10,63 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build PM with full-language Mozhi and create package
+  amd64:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
-      - name: Checkout PM
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - name: Build AMD64 Debian package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y g++ dpkg-dev
+          mkdir -p build/root/usr/bin build/root/DEBIAN dist
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -s src/pm.cpp -o build/root/usr/bin/pm
+          chmod 0755 build/root/usr/bin/pm
+          sed 's/Architecture: all/Architecture: amd64/' packaging/debian/control > build/root/DEBIAN/control
+          dpkg-deb --root-owner-group --build build/root dist/pm_0.2.0_amd64.deb
+          dpkg-deb --info dist/pm_0.2.0_amd64.deb
+          sha256sum dist/pm_0.2.0_amd64.deb > dist/pm_0.2.0_amd64.deb.sha256
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: "22"
+          name: pm-deb-amd64
+          path: dist/*
 
-      - name: Install full-language Mozhi CLI
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ARM64 Debian package
         run: |
           set -euo pipefail
-          npm install --global @crossberryweb/mozhi@3.10.0
-          mz --version
-
-      - name: Validate PM package
-        run: |
-          set -euo pipefail
-          mz pkg check
-
-      - name: Create PM package archive
-        run: |
-          set -euo pipefail
-          mz pkg zip
-          test -s pm.mz.pkg.zip
-          mkdir -p dist
-          mv pm.mz.pkg.zip dist/pm.mz.pkg.zip
-          sha256sum dist/pm.mz.pkg.zip | tee dist/pm.mz.pkg.zip.sha256
-
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+          sudo apt-get update
+          sudo apt-get install -y g++ dpkg-dev
+          mkdir -p build/root/usr/bin build/root/DEBIAN dist
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -s src/pm.cpp -o build/root/usr/bin/pm
+          chmod 0755 build/root/usr/bin/pm
+          sed 's/Architecture: all/Architecture: arm64/' packaging/debian/control > build/root/DEBIAN/control
+          dpkg-deb --root-owner-group --build build/root dist/pm_0.2.0_arm64.deb
+          dpkg-deb --info dist/pm_0.2.0_arm64.deb
+          sha256sum dist/pm_0.2.0_arm64.deb > dist/pm_0.2.0_arm64.deb.sha256
+      - uses: actions/upload-artifact@v4
         with:
-          name: pm-package
-          path: |
-            dist/pm.mz.pkg.zip
-            dist/pm.mz.pkg.zip.sha256
-          if-no-files-found: error
+          name: pm-deb-arm64
+          path: dist/*
 
   release:
-    name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [amd64, arm64]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download package artifact
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: pm-package
+          pattern: pm-deb-*
           path: dist
-
-      - name: Publish release assets
-        uses: softprops/action-gh-release@v2
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            dist/pm.mz.pkg.zip
-            dist/pm.mz.pkg.zip.sha256
+            dist/*.deb
+            dist/*.sha256
