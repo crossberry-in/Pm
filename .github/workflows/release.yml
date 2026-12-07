@@ -11,49 +11,70 @@ permissions:
 
 jobs:
   amd64:
+    name: Build AMD64 .deb
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Build AMD64 Debian package
+
+      - name: Build Debian package
+        shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.2.0"
+          fi
           sudo apt-get update
           sudo apt-get install -y g++ dpkg-dev
           mkdir -p build/root/usr/bin build/root/DEBIAN dist
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -s src/pm.cpp -o build/root/usr/bin/pm
           chmod 0755 build/root/usr/bin/pm
-          sed 's/Architecture: all/Architecture: amd64/' packaging/debian/control > build/root/DEBIAN/control
-          dpkg-deb --root-owner-group --build build/root dist/pm_0.2.0_amd64.deb
-          dpkg-deb --info dist/pm_0.2.0_amd64.deb
-          sha256sum dist/pm_0.2.0_amd64.deb > dist/pm_0.2.0_amd64.deb.sha256
+          sed -e "s/^Version: .*/Version: ${VERSION}/" -e 's/^Architecture: .*/Architecture: amd64/' packaging/debian/control > build/root/DEBIAN/control
+          dpkg-deb --root-owner-group --build build/root "dist/pm_${VERSION}_amd64.deb"
+          dpkg-deb --info "dist/pm_${VERSION}_amd64.deb"
+          test "$(dpkg-deb -f "dist/pm_${VERSION}_amd64.deb" Architecture)" = "amd64"
+          sha256sum "dist/pm_${VERSION}_amd64.deb" > "dist/pm_${VERSION}_amd64.deb.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: pm-deb-amd64
           path: dist/*
 
   arm64:
+    name: Build ARM64 .deb
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - name: Build ARM64 Debian package
+
+      - name: Build Debian package
+        shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.2.0"
+          fi
           sudo apt-get update
           sudo apt-get install -y g++ dpkg-dev
           mkdir -p build/root/usr/bin build/root/DEBIAN dist
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -s src/pm.cpp -o build/root/usr/bin/pm
           chmod 0755 build/root/usr/bin/pm
-          sed 's/Architecture: all/Architecture: arm64/' packaging/debian/control > build/root/DEBIAN/control
-          dpkg-deb --root-owner-group --build build/root dist/pm_0.2.0_arm64.deb
-          dpkg-deb --info dist/pm_0.2.0_arm64.deb
-          sha256sum dist/pm_0.2.0_arm64.deb > dist/pm_0.2.0_arm64.deb.sha256
+          sed -e "s/^Version: .*/Version: ${VERSION}/" -e 's/^Architecture: .*/Architecture: arm64/' packaging/debian/control > build/root/DEBIAN/control
+          dpkg-deb --root-owner-group --build build/root "dist/pm_${VERSION}_arm64.deb"
+          dpkg-deb --info "dist/pm_${VERSION}_arm64.deb"
+          test "$(dpkg-deb -f "dist/pm_${VERSION}_arm64.deb" Architecture)" = "arm64"
+          sha256sum "dist/pm_${VERSION}_arm64.deb" > "dist/pm_${VERSION}_arm64.deb.sha256"
+
       - uses: actions/upload-artifact@v4
         with:
           name: pm-deb-arm64
           path: dist/*
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    name: Publish tag release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [amd64, arm64]
     runs-on: ubuntu-24.04
     permissions:
@@ -64,9 +85,14 @@ jobs:
           pattern: pm-deb-*
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+
+      - name: Publish .deb packages to GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: PM ${{ github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist/*.deb
             dist/*.sha256
