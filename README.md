@@ -5,10 +5,10 @@ A package-manager front end written in Mozhi (Mz). Package downloads, dependency
 ## Requirements
 
 - Termux on Android
-- Mozhi full interpreter CLI (`mz`) with `args`, `run`, `sleep`, and `fs`
+- Mozhi full-language CLI 3.10.0 (`mz`) with `args`, `run`, `sleep`, and `fs`
 - Network access to configured Termux repositories
 
-Use interpreter mode. The experimental numeric-only native compiler mode is not suitable because PM requires filesystem and shell access.
+The experimental Mozhi 3.12 native scalar compiler is not suitable for PM: it does not yet support the filesystem, shell, collections, or import features used here. Use the full-language 3.10 interpreter for running and packaging PM.
 
 ## Quick start
 
@@ -18,6 +18,25 @@ cd Pm
 mz run main.mz setup
 pm install tree
 ```
+
+## Create the installable package
+
+Install the full-language Mozhi CLI (Node.js 22+ required):
+
+```sh
+npm install -g @crossberryweb/mozhi@3.10.0
+mz --version
+mz pkg check
+mz pkg zip
+```
+
+This creates `pm.mz.pkg.zip`. Install it locally with:
+
+```sh
+mz install ./pm.mz.pkg.zip --local
+```
+
+The GitHub Actions workflow runs these validation and packaging commands, then attaches `pm.mz.pkg.zip` and its SHA-256 checksum to tagged GitHub Releases.
 
 ## Commands
 
